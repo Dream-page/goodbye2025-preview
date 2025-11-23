@@ -1,0 +1,1440 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2025 어드벤트 캘린더</title>
+    <!-- Tailwind CSS 로드 --><script src="https://cdn.tailwindcss.com"></script>
+    <!-- Font Awesome 아이콘 로드 --><link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <!-- Google Fonts (Gaegu) --><link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@400;700&display=swap" rel="stylesheet">
+    <!-- HTML을 이미지로 바꾸기 위한 라이브러리 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <!-- 엑셀 파일(xlsx)을 읽기 위한 라이브러리 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+    <!-- (★신규★) Firebase SDK 11.6.1 로드 -->
+    <script type="module">
+        // Firebase SDKs
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, setLogLevel, doc, getDoc, setDoc, onSnapshot, collection, query, where, getDocs } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // (★신규★) Firebase 초기화 및 앱 실행 함수
+        
+        // --- 데이터베이스 (질문, 좌표, 관리자 비번 등) ---
+
+        // 1. 기본 학생 명단 (DB에 갱신된 명단이 없을 경우 사용됨)
+        const defaultStudentDB = [
+          { id: 'student1', name: '김철수', pass: '1234' },
+          { id: 'student2', name: '이영희', pass: '5678' },
+          { id: 'student3', name: '박지성', pass: '0000' },
+          { id: 'student_test', name: '테스트', pass: '1111' }
+        ];
+
+        // 2. 25일간의 질문 (★고정★)
+        const questionsDB = [
+            "올해 가장 크게 웃었던 재미있는 일은 무엇이었나요?", // 1
+            "올해 새로 사귄 친구가 있나요? 그 친구의 좋은 점은?", // 2
+            "올해 먹었던 음식 중에 '진짜 최고!'였던 것은 무엇인가요?", // 3
+            "올해 내가 나 자신에게 '참 잘했다'고 칭찬해주고 싶은 일은?", // 4
+            "올해 나에게 가장 고마웠던 사람은 누구인가요?", // 5
+            "올해 학교에서 가장 재미있었던 수업이나 놀이는 뭐였나요?", // 6
+            "올해 새로 배운 것 중에 가장 신기하고 재미있었던 것은?", // 7
+            "올해 친구와 가장 신나게 놀았던 기억은? ", // 8
+            "올해 받은(또는 준) '선물' 중에 가장 기억에 남는 것은?", // 9
+            "올해 내가 그린 그림이나 만든 것 중에 가장 마음에 드는 것은?", // 10
+            "올해 가봤던 곳 중에 가장 기억에 남는 장소는 어디인가요?", // 11
+            "올해 나를 가장 행복하게 했던 노래(또는 책, 영화)는?", // 12
+            "올해 내가 '용기'를 냈던 멋진 순간은 언제였나요?", // 13
+            "올해가 가기 전에 꼭 \"고마워!\" 하고 말하고 싶은 사람은?", // 14
+            "올해 우리 반에서 있었던 일 중에 가장 기억에 남는 일은?", // 15
+            "올해 내가 '꾸준히' 노력해서 뿌듯했던 일이 있나요?", // 16
+            "올해 가장 재미있게 읽은 책이나 만화책은 무엇인가요?", // 17
+            "올해 가장 마음이 편안하고 따뜻했던 장소는 어디였나요?", // 18
+            "1년 전의 나보다 지금의 내가 더 잘하게 된 것은 무엇인가요?", // 19
+            "내년의 나에게 꼭 해주고 싶은 조언 한 가지는?", // 20
+            "내년에 내가 꼭 해보고 싶은 '새로운' 일 한 가지는?", // 21
+            "내년에 꼭 가보고 싶은 곳이 있나요? (상상의 장소도 좋아요!)", // 22
+            "올해의 나를 한 단어로 표현한다면 무엇이고 그 이유는?", // 23
+            "2025년 한 해를 보낸 나 자신에게 해주고 싶은 칭찬 한마디!", // 24
+            "메리 크리스마스! 🎄 2025년, 내년에는 어떤 멋진 일이 기다리고 있을까요?" // 25
+        ];
+
+        // 3. (★고정★) 1-25번 사용자 지정 좌표
+        const hotspotCoordinates = [
+            { top: '76.0%', left: '15.8%', size: '7.5%' },  // 1
+            { top: '81.5%', left: '27.0%', size: '7.5%' },  // 2
+            { top: '83.5%', left: '40.3%', size: '7.5%' },  // 3
+            { top: '83.5%', left: '51.8%', size: '7.5%' },  // 4
+            { top: '82.5%', left: '62.3%', size: '7.5%' },  // 5
+            { top: '78.5%', left: '74.3%', size: '7.5%' },  // 6
+            { top: '67%', left: '23.3%', size: '8%' },     // 7
+            { top: '70.5%', left: '33.8%', size: '8%' },     // 8
+            { top: '72.5%', left: '45.3%', size: '8%' },   // 9
+            { top: '72%', left: '55.9%', size: '8%' },     // 10
+            { top: '70%', left: '67.3%', size: '8%' },     // 11
+            { top: '53.5%', left: '25.8%', size: '8.5%' },  // 12
+            { top: '58%', left: '37.3%', size: '8.5%' },   // 13
+            { top: '59%', left: '46.8%', size: '8.5%' },   // 14
+            { top: '58%', left: '57.3%', size: '8.5%' },   // 15
+            { top: '56.5%', left: '67.3%', size: '8.5%' },  // 16
+            { top: '46.5%', left: '33.3%', size: '8.5%' },  // 17
+            { top: '46.5%', left: '47.3%', size: '8.5%' },  // 18
+            { top: '46.5%', left: '61.3%', size: '8.5%' },  // 19
+            { top: '37%', left: '40.0%', size: '9%' },     // 20
+            { top: '37%', left: '54.3%', size: '9%' },     // 21
+            { top: '23.5%', left: '40.0%', size: '9%' },   // 22
+            { top: '23.5%', left: '54.3%', size: '9%' },   // 23
+            { top: '14.5%', left: '47.3%', size: '9%' },    // 24
+            { top: '0.5%', left: '45.3%', size: '13%' }    // 25 (별)
+        ];
+        
+        // --- 테스트를 위한 날짜 설정 ---
+        const DEMO_DATE = new Date('2025-12-25T00:00:00'); 
+        const TODAY = DEMO_DATE;
+        const CURRENT_DAY = TODAY.getDate();
+        const CURRENT_MONTH = TODAY.getMonth() + 1;
+
+        // --- 전역 변수 ---
+        let app, db, auth; // Firebase 인스턴스
+        let currentRoomId = null; // 사용자가 입력한 '학급/방 고유 ID'
+        let studentDB = [];
+        let currentStudentId = null;
+        let currentStudentName = null;
+        let userAnswers = {};
+        let adminSelectedAnswers = {};
+        let studentListUnsubscribe = null;
+        let userAnswersUnsubscribe = null;
+        let adminSelectedUnsubscribe = null;
+
+        const ADMIN_PASS = "dream";
+        let snowCreated = false;
+
+        // --- DOM 요소 참조 ---
+        let roomIdPage, roomIdInput, roomIdSubmit, roomIdError, roomIdLoading; 
+        let loginPage, mainPage, notesPage, resultsPage;
+        let nameInput, passInput, loginButton, loginError;
+        let studentNameHeader, calendarContainer, goToNotes, logoutButton;
+        let notesHeader, goToMain, notesContainer, downloadNotesButton;
+        let modal, modalTitle, modalQuestion, modalTextarea, modalSave, modalClose;
+        let adminSettingsButton, adminModal, adminModalClose, downloadExampleExcel, excelFileInput, uploadExcelButton, adminMessage, viewResultsButton;
+        let backToLoginButton, studentListContainer, studentResultDetail, resultDetailName, downloadAdminResultButton;
+        let adminPasswordModal, adminPasswordInput, adminPasswordSubmit, adminPasswordClose, adminPasswordError;
+        let congratsModal, congratsModalClose, snowContainer;
+        let loadingOverlay;
+
+        // --- 페이지 로드 시 초기화 ---
+        document.addEventListener('DOMContentLoaded', init);
+
+        function init() {
+            // --- DOM 요소 할당 ---
+            roomIdPage = document.getElementById('room-id-page'); 
+            roomIdInput = document.getElementById('room-id-input'); 
+            roomIdSubmit = document.getElementById('room-id-submit'); 
+            roomIdError = document.getElementById('room-id-error'); 
+            roomIdLoading = document.getElementById('room-id-loading'); 
+            
+            loginPage = document.getElementById('login-page');
+            mainPage = document.getElementById('main-page');
+            notesPage = document.getElementById('notes-page');
+            resultsPage = document.getElementById('results-page');
+            
+            nameInput = document.getElementById('name-input');
+            passInput = document.getElementById('pass-input');
+            loginButton = document.getElementById('login-button');
+            loginError = document.getElementById('login-error');
+            
+            studentNameHeader = document.getElementById('student-name-header');
+            calendarContainer = document.getElementById('calendar-image-container'); 
+            goToNotes = document.getElementById('go-to-notes');
+            logoutButton = document.getElementById('logout-button');
+
+            notesHeader = document.getElementById('notes-header');
+            goToMain = document.getElementById('go-to-main');
+            notesContainer = document.getElementById('notes-container');
+            downloadNotesButton = document.getElementById('download-notes-button'); 
+
+            modal = document.getElementById('modal');
+            modalTitle = document.getElementById('modal-title');
+            modalQuestion = document.getElementById('modal-question');
+            modalTextarea = document.getElementById('modal-textarea');
+            modalSave = document.getElementById('modal-save');
+            modalClose = document.getElementById('modal-close');
+            
+            adminSettingsButton = document.getElementById('admin-settings-button');
+            adminModal = document.getElementById('admin-modal');
+            adminModalClose = document.getElementById('admin-modal-close');
+            downloadExampleExcel = document.getElementById('download-example-excel');
+            excelFileInput = document.getElementById('excel-file-input');
+            uploadExcelButton = document.getElementById('upload-excel-button');
+            adminMessage = document.getElementById('admin-message');
+            viewResultsButton = document.getElementById('view-results-button');
+            
+            backToLoginButton = document.getElementById('back-to-login-button');
+            studentListContainer = document.getElementById('student-list-container');
+            studentResultDetail = document.getElementById('student-result-detail');
+            resultDetailName = document.getElementById('result-detail-name');
+            downloadAdminResultButton = document.getElementById('download-admin-result-button');
+
+            adminPasswordModal = document.getElementById('admin-password-modal');
+            adminPasswordInput = document.getElementById('admin-password-input');
+            adminPasswordSubmit = document.getElementById('admin-password-submit');
+            adminPasswordClose = document.getElementById('admin-password-close');
+            adminPasswordError = document.getElementById('admin-password-error');
+            
+            congratsModal = document.getElementById('congrats-modal');
+            congratsModalClose = document.getElementById('congrats-modal-close');
+            snowContainer = document.getElementById('snow-container');
+            loadingOverlay = document.getElementById('loading-overlay');
+
+            // --- 필수 요소 확인 (흰 화면 오류 방지) ---
+            if (!roomIdPage || !loginPage || !mainPage || !notesPage || !resultsPage || !adminPasswordModal || !congratsModal || !snowContainer || !loadingOverlay) { 
+                console.error("필수 DOM 요소 중 일부를 찾을 수 없습니다. HTML ID를 확인하세요.");
+                document.body.innerHTML = '<h1 style="color: red; font-size: 24px; padding: 20px; text-align: center; background-color: white; color: black; height: 100vh; display: flex; align-items: center; justify-content: center;">오류: 페이지의 중요 요소를 불러오지 못했습니다. HTML ID가 올바른지 확인해주세요.</h1>';
+                return;
+            }
+            
+            // --- Room ID 확인 및 Firebase 초기화 ---
+            currentRoomId = localStorage.getItem('roomId'); 
+            if (currentRoomId) {
+                // Room ID가 있으면 바로 Firebase 초기화
+                showLoading("연결 중...");
+                initializeAppAndAuth(currentRoomId); 
+            } else {
+                // Room ID가 없으면 ID 입력 페이지 표시
+                showRoomIdPage(); 
+            }
+
+            // --- 이벤트 리스너 ---
+            roomIdSubmit.addEventListener('click', handleRoomIdSubmit); 
+            roomIdInput.addEventListener('keyup', (e) => { 
+                if (e.key === 'Enter') handleRoomIdSubmit(); 
+            });
+
+            loginButton.addEventListener('click', handleLogin);
+            passInput.addEventListener('keyup', (e) => {
+                if (e.key === 'Enter') handleLogin();
+            });
+            logoutButton.addEventListener('click', handleLogout);
+            goToNotes.addEventListener('click', showNotesPage);
+            goToMain.addEventListener('click', showMainPage);
+            downloadNotesButton.addEventListener('click', () => handleDownloadNotes(currentStudentId, currentStudentName)); 
+            
+            calendarContainer.addEventListener('click', handleCalendarClick);
+            
+            modalSave.addEventListener('click', handleModalSave);
+            modalClose.addEventListener('click', closeModal);
+            modal.addEventListener('click', (e) => {
+                if (e.target === modal) closeModal();
+            });
+            
+            adminSettingsButton.addEventListener('click', openAdminPasswordModal);
+            adminModalClose.addEventListener('click', closeAdminModal);
+            adminModal.addEventListener('click', (e) => {
+                if (e.target === adminModal) closeAdminModal();
+            });
+            downloadExampleExcel.addEventListener('click', downloadExampleExcelFile);
+            uploadExcelButton.addEventListener('click', handleExcelUpload);
+            viewResultsButton.addEventListener('click', showResultsPage);
+            
+            backToLoginButton.addEventListener('click', () => {
+                if (adminSelectedUnsubscribe) adminSelectedUnsubscribe();
+                if (studentListUnsubscribe) studentListUnsubscribe();
+                showLoginPage();
+            });
+            studentListContainer.addEventListener('click', handleStudentResultClick);
+            downloadAdminResultButton.addEventListener('click', handleAdminDownloadNotes);
+            
+            adminPasswordClose.addEventListener('click', closeAdminPasswordModal);
+            adminPasswordModal.addEventListener('click', (e) => {
+                if (e.target === adminPasswordModal) closeAdminPasswordModal();
+            });
+            adminPasswordSubmit.addEventListener('click', handleAdminPasswordSubmit);
+            adminPasswordInput.addEventListener('keyup', (e) => {
+                if (e.key === 'Enter') handleAdminPasswordSubmit();
+            });
+            
+            congratsModalClose.addEventListener('click', closeCongratsModal);
+            congratsModal.addEventListener('click', (e) => {
+                if (e.target === congratsModal) closeCongratsModal();
+            });
+        }
+        
+        // --- (★수정★) Firebase 및 Room ID 관련 함수 ---
+
+        function showLoading(message) {
+            loadingOverlay.querySelector('p').textContent = message;
+            loadingOverlay.classList.remove('hidden');
+        }
+        function hideLoading() {
+            loadingOverlay.classList.add('hidden');
+        }
+
+        // Room ID 입력 페이지 표시
+        function showRoomIdPage() { 
+            hideLoading();
+            roomIdPage.classList.remove('hidden'); 
+            loginPage.classList.add('hidden');
+            mainPage.classList.add('hidden');
+            notesPage.classList.add('hidden');
+            resultsPage.classList.add('hidden');
+        }
+        
+        // Room ID 제출 처리
+        function handleRoomIdSubmit() { 
+            const roomId = roomIdInput.value.trim().replace(/[\/]/g, ''); // Firestore 경로에 / 금지
+            if (roomId.length < 3) {
+                roomIdError.textContent = 'ID는 3글자 이상이어야 합니다.'; 
+                return;
+            }
+            roomIdError.textContent = ''; 
+            roomIdLoading.classList.remove('hidden'); 
+            roomIdSubmit.disabled = true; 
+
+            // ID 저장 및 Firebase 초기화
+            localStorage.setItem('roomId', roomId); 
+            currentRoomId = roomId; 
+            initializeAppAndAuth(roomId); 
+        }
+
+        // Firebase 초기화
+        async function initializeAppAndAuth(roomId) { 
+            try {
+                // ==================================================================
+                // (★ 2단계 ★)
+                // 1단계에서 생성한 Firebase 프로젝트의 'firebaseConfig' 객체를
+                // 아래 const firebaseConfig = { ... }; 자리에 그대로 복사해 붙여넣으세요!
+                // ==================================================================
+                const firebaseConfig = {
+                    apiKey: "AIzaSyBo9J3psRdM1Fh6JW7G8UYcgJGxQXmv9dk",
+  authDomain: "advent-calendar-1f508.firebaseapp.com",
+  projectId: "advent-calendar-1f508",
+  storageBucket: "advent-calendar-1f508.firebasestorage.app",
+  messagingSenderId: "724448812706",
+  appId: "1:724448812706:web:fedf4d00d9f147f3b8c1fb",
+  measurementId: "G-6CDELFGGB3"
+                };
+                // ==================================================================
+
+                if (!firebaseConfig.apiKey || firebaseConfig.apiKey.includes("여기에")) {
+                     throw new Error("Firebase 설정을 `index.html` 파일에 붙여넣어야 합니다. (2단계 참조)");
+                }
+
+                app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+                // setLogLevel('Debug'); // 배포 시에는 주석 처리하는 것이 좋습니다.
+
+                // (★수정★) Netlify에서는 __initial_auth_token이 없으므로, 항상 익명 로그인합니다.
+                await signInAnonymously(auth);
+                
+                onAuthStateChanged(auth, (user) => {
+                    if (user) console.log("Firebase 익명 인증 성공:", user.uid);
+                });
+
+                // 학생 DB 로드 (Firebase)
+                await loadStudentDB(); 
+
+                const storedId = localStorage.getItem('currentStudentId');
+                const storedName = localStorage.getItem('currentStudentName');
+
+                hideLoading();
+
+                if (storedId && storedName) {
+                    currentStudentId = storedId;
+                    currentStudentName = storedName;
+                    showMainPage();
+                } else {
+                    showLoginPage();
+                }
+
+            } catch (err) {
+                console.error("Firebase 초기화 또는 인증 오류:", err);
+                hideLoading();
+                roomIdLoading.classList.add('hidden'); 
+                roomIdSubmit.disabled = false; 
+                roomIdError.textContent = `연결 오류: ${err.message}. 새로고침하세요.`; 
+                localStorage.removeItem('roomId'); // 오류 시 Room ID 제거
+            }
+        }
+
+        // --- 페이지 전환 함수 ---
+        function showLoginPage() {
+            hideLoading();
+            roomIdPage.classList.add('hidden'); 
+            loginPage.classList.remove('hidden'); 
+            mainPage.classList.add('hidden');
+            notesPage.classList.add('hidden');
+            resultsPage.classList.add('hidden');
+            closeAdminModal();
+            closeAdminPasswordModal();
+            if (userAnswersUnsubscribe) userAnswersUnsubscribe();
+            if (studentListUnsubscribe) studentListUnsubscribe();
+            if (adminSelectedUnsubscribe) adminSelectedUnsubscribe();
+        }
+
+        function showMainPage() {
+            showLoading("캘린더 로딩 중...");
+            loginPage.classList.add('hidden');
+            mainPage.classList.remove('hidden'); 
+            notesPage.classList.add('hidden');
+            resultsPage.classList.add('hidden');
+            
+            studentNameHeader.textContent = `${currentStudentName}님의 2025년 캘린더`;
+            
+            attachUserAnswersListener();
+
+            const treeImage = new Image();
+            treeImage.onload = function() {
+                hideLoading();
+            };
+            treeImage.onerror = function() {
+                hideLoading();
+                console.error("트리 이미지를 로드할 수 없습니다.");
+                calendarContainer.innerHTML = `<div class="absolute inset-0 flex items-center justify-center bg-red-900 text-white p-4 text-center rounded-lg">
+                    <p class="text-xl"><i class="fas fa-exclamation-triangle mr-2"></i> 캘린더 이미지를 불러오는 데 실패했습니다.<br>인터넷 연결을 확인하거나 나중에 다시 시도해주세요.</p>
+                </div>`;
+            }
+            treeImage.src = 'https://i.imgur.com/gf0wfmi.jpeg';
+        }
+
+        function showNotesPage() {
+            loginPage.classList.add('hidden');
+            mainPage.classList.add('hidden');
+            notesPage.classList.remove('hidden');
+            resultsPage.classList.add('hidden');
+            
+            notesHeader.textContent = `${currentStudentName}님의 2025년 쪽지함`;
+            renderNotes();
+        }
+
+        function showResultsPage() {
+            loginPage.classList.add('hidden');
+            mainPage.classList.add('hidden');
+            notesPage.classList.add('hidden');
+            resultsPage.classList.remove('hidden');
+            
+            closeAdminModal(); 
+            
+            renderStudentList();
+            
+            resultDetailName.textContent = "학생을 선택하세요";
+            studentResultDetail.innerHTML = '<p class="text-xl text-center p-8">왼쪽에서 학생을 선택하면<br>작성한 쪽지 내용을 볼 수 있습니다.</p>';
+            downloadAdminResultButton.classList.add('hidden');
+        }
+
+        // --- 관리자 모달 제어 ---
+        function openAdminPasswordModal() {
+            adminPasswordModal.classList.remove('hidden');
+            setTimeout(() => {
+                adminPasswordModal.classList.remove('opacity-0');
+                adminPasswordModal.querySelector('.modal-content').classList.remove('scale-95');
+                adminPasswordInput.focus();
+            }, 10);
+        }
+        function closeAdminPasswordModal() {
+            adminPasswordModal.classList.add('opacity-0');
+            adminPasswordModal.querySelector('.modal-content').classList.add('scale-95');
+            setTimeout(() => {
+                adminPasswordModal.classList.add('hidden');
+                adminPasswordInput.value = '';
+                adminPasswordError.textContent = '';
+            }, 300);
+        }
+        function handleAdminPasswordSubmit() {
+            if (adminPasswordInput.value === ADMIN_PASS) {
+                closeAdminPasswordModal();
+                openAdminModal();
+            } else {
+                adminPasswordError.textContent = '비밀번호가 일치하지 않습니다.';
+                adminPasswordInput.value = '';
+                adminPasswordInput.focus();
+            }
+        }
+        function openAdminModal() {
+            adminModal.classList.remove('hidden');
+            setTimeout(() => {
+                adminModal.classList.remove('opacity-0');
+                adminModal.querySelector('.modal-content').classList.remove('scale-95');
+            }, 10);
+        }
+        function closeAdminModal() {
+            adminModal.classList.add('opacity-0');
+            adminModal.querySelector('.modal-content').classList.add('scale-95');
+            setTimeout(() => {
+                adminModal.classList.add('hidden');
+                adminMessage.textContent = '';
+                excelFileInput.value = '';
+            }, 300);
+        }
+
+
+        // --- (★전면 수정★) 핵심 로직 함수 (Firebase 연동) ---
+        
+        // 0. 학생 DB 로드 (Firebase)
+        async function loadStudentDB() {
+            // (★수정★) DB 경로: /{currentRoomId}/config
+            const docRef = doc(db, currentRoomId, 'config');
+            try {
+                const docSnap = await getDoc(docRef);
+                if (docSnap.exists() && docSnap.data().list) {
+                    studentDB = docSnap.data().list;
+                    console.log("Firebase에서 학생 DB를 로드했습니다.");
+                } else {
+                    studentDB = [...defaultStudentDB];
+                    console.log("Firebase에 학생 DB가 없어 기본 DB를 로드합니다.");
+                }
+            } catch (err) {
+                console.error("학생 DB 로드 오류:", err);
+                studentDB = [...defaultStudentDB];
+            }
+        }
+        
+        // 1. 로그인 처리
+        function handleLogin() {
+            const name = nameInput.value.trim();
+            const pass = passInput.value.trim();
+            
+            const user = studentDB.find(student => student.name === name && String(student.pass) === pass);
+
+            if (user) {
+                currentStudentId = user.id;
+                currentStudentName = user.name;
+                localStorage.setItem('currentStudentId', user.id);
+                localStorage.setItem('currentStudentName', user.name);
+                
+                nameInput.value = '';
+                passInput.value = '';
+                loginError.textContent = '';
+                
+                showMainPage();
+            } else {
+                loginError.textContent = '이름이나 비밀번호를 다시 확인해주세요!';
+                loadStudentDB();
+            }
+        }
+        
+        // 2. 로그아웃 처리
+        function handleLogout() {
+            localStorage.removeItem('currentStudentId');
+            localStorage.removeItem('currentStudentName');
+            currentStudentId = null;
+            currentStudentName = null;
+            userAnswers = {};
+            showLoginPage();
+        }
+
+        // 3. 캘린더 핫스팟 렌더링 (변경 없음)
+        function renderCalendar() {
+            calendarContainer.innerHTML = '';
+            
+            if (CURRENT_MONTH !== 12) {
+                 console.log(`[TEST MODE] 현재 날짜를 12월 ${CURRENT_DAY}일로 설정합니다.`);
+            }
+
+            for (let i = 1; i <= 25; i++) {
+                const day = i;
+                const answer = userAnswers[`day_${day}`]; 
+                
+                const isLocked = day > CURRENT_DAY;
+                const isAnswered = answer !== null && answer !== undefined && answer.trim() !== '';
+                const isUnlocked = !isLocked && !isAnswered;
+                
+                const daySpot = document.createElement('div');
+                daySpot.classList.add('day-hotspot'); 
+                daySpot.classList.add('absolute', 'transition-all', 'duration-300', 'transform');
+                
+                if (day === 25) {
+                    daySpot.classList.add('day-star'); 
+                } else {
+                    daySpot.classList.add('rounded-full'); 
+                }
+
+                if (isLocked) {
+                    daySpot.classList.add('day-locked', 'bg-gray-800', 'bg-opacity-60', 'cursor-not-allowed');
+                } else if (isAnswered) {
+                    daySpot.classList.add('day-answered', 'bg-yellow-300', 'bg-opacity-50', 'cursor-pointer');
+                } else {
+                    daySpot.classList.add('day-unlocked', 'cursor-pointer');
+                    if (day === 25) {
+                        daySpot.classList.add('bg-white', 'bg-opacity-50', 'hover:bg-white', 'hover:bg-opacity-75');
+                    } else {
+                        daySpot.classList.add('bg-white', 'bg-opacity-40', 'hover:bg-white', 'hover:bg-opacity-60');
+                    }
+                }
+
+                const coords = hotspotCoordinates[day - 1];
+                if (coords) {
+                    daySpot.style.top = coords.top;
+                    daySpot.style.left = coords.left;
+                    daySpot.style.width = coords.size;
+                    daySpot.style.height = coords.size;
+                } else {
+                    console.warn(`Day ${day}의 좌표가 없습니다.`);
+                    continue; 
+                }
+
+                if (!isLocked) {
+                    daySpot.dataset.day = day; 
+                }
+                
+                calendarContainer.appendChild(daySpot);
+            }
+        }
+
+        // 4. 캘린더 클릭 처리 (변경 없음)
+        function handleCalendarClick(e) {
+            const daySpot = e.target.closest('.day-hotspot'); 
+            if (daySpot && !daySpot.classList.contains('day-locked')) {
+                const day = daySpot.dataset.day;
+                if (day) {
+                    openModal(day); 
+                }
+            }
+        }
+
+        // 5. 모달(팝업) 열기 (변경 없음)
+        function openModal(day) {
+            const questionIndex = day - 1; 
+            if (questionIndex < 0 || questionIndex >= questionsDB.length) return; 
+            
+            const question = questionsDB[questionIndex];
+            const savedAnswer = userAnswers[`day_${day}`];
+            
+            modal.dataset.day = day; 
+            modalTitle.textContent = `12월 ${day}일의 질문`;
+            modalQuestion.textContent = `Q. ${question}`;
+            modalTextarea.value = savedAnswer || '';
+            
+            modal.classList.remove('hidden');
+            setTimeout(() => {
+                modal.classList.remove('opacity-0');
+                modal.querySelector('.modal-content').classList.remove('scale-95');
+            }, 10);
+        }
+
+        // 6. 모달 닫기 (변경 없음)
+        function closeModal() {
+            modal.classList.add('opacity-0');
+            modal.querySelector('.modal-content').classList.add('scale-95');
+            setTimeout(() => {
+                modal.classList.add('hidden');
+            }, 300);
+        }
+
+        // 7. 답변 저장 처리
+        async function handleModalSave() {
+            const day = modal.dataset.day;
+            const answer = modalTextarea.value.trim();
+            
+            const wasCompleted = checkCompletion();
+            
+            // (★수정★) DB 경로: /{currentRoomId}/{studentId}
+            const docRef = doc(db, currentRoomId, currentStudentId);
+            
+            try {
+                await setDoc(docRef, {
+                    [`day_${day}`]: answer
+                }, { merge: true });
+
+                closeModal();
+
+                userAnswers[`day_${day}`] = answer;
+                const isCompleted = checkCompletion();
+                if (isCompleted && !wasCompleted) {
+                    showSnow();
+                    showCongratsModal();
+                }
+
+            } catch (err) {
+                console.error("답변 저장 오류:", err);
+                alert("답변 저장 중 오류가 발생했습니다. 다시 시도해주세요.");
+            }
+        }
+
+        // 8. 쪽지 모아보기 렌더링 (변경 없음)
+        function renderNotes() {
+            notesContainer.innerHTML = '';
+            let notesFound = false;
+
+            for (let i = 1; i <= 25; i++) {
+                const day = i;
+                const answer = userAnswers[`day_${day}`];
+                
+                if (answer !== null && answer !== undefined && answer.trim() !== '') {
+                    notesFound = true;
+                    const questionIndex = day - 1;
+                    if (questionIndex < 0 || questionIndex >= questionsDB.length) continue; 
+                    
+                    const question = questionsDB[questionIndex];
+                    
+                    const noteItem = document.createElement('div');
+                    noteItem.className = "note-item bg-yellow-100 text-gray-900 p-4 rounded-md shadow-md mb-4";
+                    
+                    const h3 = document.createElement('h3');
+                    h3.className = "text-2xl font-bold mb-2 text-green-800";
+                    h3.textContent = `12월 ${day}일`;
+                    
+                    const strong = document.createElement('strong');
+                    strong.className = "text-xl text-gray-700";
+                    strong.textContent = `Q. ${question}`;
+                    
+                    const p = document.createElement('p');
+                    p.className = "text-xl mt-2 whitespace-pre-wrap";
+                    p.textContent = `A: ${answer}`;
+                    
+                    noteItem.appendChild(h3);
+                    noteItem.appendChild(strong);
+                    noteItem.appendChild(p);
+                    notesContainer.appendChild(noteItem);
+                }
+            }
+
+            if (!notesFound) {
+                notesContainer.innerHTML = '<p class="text-xl text-center p-8">아직 작성된 쪽지가 없어요. 캘린더에서 질문에 답해보세요!</p>';
+            }
+        }
+        
+        // 9. 모든 쪽지 이미지로 다운로드 (변경 없음)
+        function handleDownloadNotes(studentId, studentName) {
+            const exportContainer = document.getElementById('export-container');
+            if (!exportContainer) return;
+
+            const button = downloadNotesButton;
+            const originalButtonText = button.innerHTML;
+            button.innerHTML = '<i class="fas fa-spinner fa-spin"></i> 저장 중...';
+            button.disabled = true;
+
+            exportContainer.innerHTML = ''; 
+            
+            const h1 = document.createElement('h1');
+            h1.textContent = `${studentName}님의 2025년 12월 이야기`;
+            exportContainer.appendChild(h1);
+
+            let notesFound = false;
+            for (let i = 1; i <= 25; i++) {
+                const day = i;
+                const answer = userAnswers[`day_${day}`];
+                
+                if (answer !== null && answer !== undefined && answer.trim() !== '') {
+                    notesFound = true;
+                    const questionIndex = day - 1;
+                    if (questionIndex < 0 || questionIndex >= questionsDB.length) continue; 
+                    const question = questionsDB[questionIndex];
+                    
+                    const noteItem = document.createElement('div');
+                    noteItem.className = "note-item"; 
+                    const h3 = document.createElement('h3');
+                    h3.textContent = `12월 ${day}일`;
+                    const strong = document.createElement('strong');
+                    strong.textContent = `Q. ${question}`;
+                    const p = document.createElement('p');
+                    p.textContent = `A: ${answer}`;
+                    noteItem.appendChild(h3);
+                    noteItem.appendChild(strong);
+                    noteItem.appendChild(p);
+                    exportContainer.appendChild(noteItem);
+                }
+            }
+            if (!notesFound) {
+                 const p = document.createElement('p');
+                 p.textContent = "아직 작성된 쪽지가 없습니다.";
+                 exportContainer.appendChild(p);
+            }
+            setTimeout(() => {
+                html2canvas(exportContainer, { scale: 2, useCORS: true }).then(canvas => {
+                    const link = document.createElement('a');
+                    link.href = canvas.toDataURL('image/png');
+                    link.download = `${studentId}_advent_notes_2025.png`;
+                    link.click();
+                    button.innerHTML = originalButtonText;
+                    button.disabled = false;
+                    exportContainer.innerHTML = '';
+                }).catch(err => {
+                    console.error("이미지 생성 오류:", err);
+                    alert("이미지 생성 중 오류가 발생했습니다.");
+                    button.innerHTML = originalButtonText; 
+                    button.disabled = false;
+                    exportContainer.innerHTML = '';
+                });
+            }, 500); 
+        }
+
+        // 10. 엑셀 예시 파일 다운로드 (변경 없음)
+        function downloadExampleExcelFile(e) {
+            e.preventDefault();
+            const exampleData = [ { name: "홍길동", pass: "1234" }, { name: "성춘향", pass: "5678" } ];
+            const ws = XLSX.utils.json_to_sheet(exampleData);
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, ws, "학생명단");
+            XLSX.writeFile(wb, "student_list_example.xlsx");
+        }
+
+        // 11. 엑셀 파일 업로드 처리
+        function handleReadError(err) {
+            console.error("파일 읽기 오류:", err);
+            adminMessage.textContent = '파일을 읽는 중 오류가 발생했습니다.';
+            adminMessage.classList.add('text-red-500');
+        }
+        function handleUploadError(err) {
+            console.error("엑셀/CSV 처리 오류:", err);
+            const defaultError = "파일에 'name'과 'pass' 컬럼이 누락되었거나 형식이 잘못되었습니다.";
+            adminMessage.textContent = `오류: ${err.message.includes('컬럼') || err.message.includes('데이터') ? err.message : defaultError}`;
+            adminMessage.classList.add('text-red-500');
+        }
+
+        async function processWorkbook(workbook) {
+            const sheetName = workbook.SheetNames[0];
+            const worksheet = workbook.Sheets[sheetName];
+            let newStudentList = XLSX.utils.sheet_to_json(worksheet, { raw: false, defval: "" });
+            
+            if (newStudentList.length > 0) {
+                const firstStudent = newStudentList[0];
+                if (firstStudent.hasOwnProperty('name') && firstStudent.hasOwnProperty('pass')) {
+                    
+                    const processedStudentList = newStudentList.map((student, index) => {
+                        return {
+                            id: `student_${index + 1}_${Date.now()}`,
+                            name: String(student.name || "").trim(),
+                            pass: String(student.pass || "").trim()
+                        };
+                    });
+
+                    // (★수정★) DB 경로: /{currentRoomId}/config
+                    const docRef = doc(db, currentRoomId, 'config');
+                    try {
+                        await setDoc(docRef, { list: processedStudentList });
+                        
+                        adminMessage.textContent = `성공! ${processedStudentList.length}명의 학생 명단이 갱신되었습니다.`;
+                        adminMessage.classList.add('text-green-500');
+                        setTimeout(closeAdminModal, 2000);
+
+                    } catch (err) {
+                        console.error("Firebase 학생 명단 저장 오류:", err);
+                        throw new Error("DB 저장 중 오류가 발생했습니다.");
+                    }
+                    
+                } else {
+                    throw new Error("파일에 'name'과 'pass' 컬럼이 모두 포함되어야 합니다.");
+                }
+            } else {
+                throw new Error("엑셀/CSV 파일에 데이터가 없습니다.");
+            }
+        }
+
+        function handleExcelUpload() {
+            const file = excelFileInput.files[0];
+            if (!file) {
+                adminMessage.textContent = '파일을 선택해주세요.';
+                adminMessage.classList.add('text-red-500');
+                return;
+            }
+            adminMessage.textContent = '처리 중...';
+            adminMessage.classList.remove('text-red-500', 'text-green-500');
+
+            const reader = new FileReader();
+
+            if (file.name.endsWith('.xlsx')) {
+                reader.onload = function(e) {
+                    try {
+                        const data = new Uint8Array(e.target.result);
+                        const workbook = XLSX.read(data, { type: 'array' });
+                        processWorkbook(workbook);
+                    } catch (err) {
+                        handleUploadError(err);
+                    }
+                };
+                reader.onerror = handleReadError;
+                reader.readAsArrayBuffer(file);
+
+            } else if (file.name.endsWith('.csv')) {
+                reader.onload = function(e) {
+                    try {
+                        let data = e.target.result;
+                        if (data.startsWith('\uFEFF')) data = data.substring(1);
+                        const workbook = XLSX.read(data, { type: 'string' });
+                        processWorkbook(workbook);
+                    } catch (err) {
+                        handleUploadError(err);
+                    }
+                };
+                reader.onerror = handleReadError;
+                reader.readAsText(file);
+            } else {
+                adminMessage.textContent = '오류: .xlsx 또는 .csv 파일만 지원됩니다.';
+                adminMessage.classList.add('text-red-500');
+            }
+        }
+
+        // 12. 관리자 - 학생 목록 렌더링
+        function renderStudentList() {
+            // (★수정★) DB 경로: /{currentRoomId}/config
+            const docRef = doc(db, currentRoomId, 'config');
+            
+            if (studentListUnsubscribe) studentListUnsubscribe();
+
+            studentListContainer.innerHTML = '<p>학생 목록 로딩 중...</p>';
+            
+            studentListUnsubscribe = onSnapshot(docRef, (docSnap) => {
+                if (docSnap.exists() && docSnap.data().list && docSnap.data().list.length > 0) {
+                    studentDB = docSnap.data().list;
+                    studentListContainer.innerHTML = '';
+                    
+                    studentDB.forEach(student => {
+                        const button = document.createElement('button');
+                        button.className = "student-list-button w-full text-left p-3 rounded-lg bg-green-800 hover:bg-green-700 transition-colors text-white text-xl";
+                        button.textContent = student.name;
+                        button.dataset.id = student.id;
+                        button.dataset.name = student.name;
+                        studentListContainer.appendChild(button);
+                    });
+                } else {
+                    studentDB = [...defaultStudentDB];
+                    studentListContainer.innerHTML = '<p>등록된 학생이 없습니다. (기본값 표시)</p>';
+                }
+            }, (err) => {
+                console.error("학생 목록 실시간 로드 오류:", err);
+                studentListContainer.innerHTML = '<p class="text-red-400">학생 목록 로드 중 오류 발생</p>';
+            });
+        }
+
+        // 13. 관리자 - 학생 목록 클릭 처리 (변경 없음)
+        function handleStudentResultClick(e) {
+            const button = e.target.closest('.student-list-button');
+            if (!button) return;
+
+            const studentId = button.dataset.id;
+            const studentName = button.dataset.name;
+
+            studentListContainer.querySelectorAll('.student-list-button').forEach(btn => {
+                btn.classList.remove('bg-yellow-400', 'text-green-900', 'font-bold');
+                btn.classList.add('bg-green-800', 'text-white');
+            });
+            button.classList.add('bg-yellow-400', 'text-green-900', 'font-bold');
+            button.classList.remove('bg-green-800', 'text-white');
+
+            renderStudentResultDetail(studentId, studentName);
+        }
+
+        // 14. 관리자 - 선택된 학생의 결과 렌더링
+        function renderStudentResultDetail(studentId, studentName) {
+            resultDetailName.textContent = `${studentName}님의 답변`;
+            studentResultDetail.innerHTML = '<p>답변 로딩 중...</p>';
+            
+            // (★수정★) DB 경로: /{currentRoomId}/{studentId}
+            const docRef = doc(db, currentRoomId, studentId);
+            
+            if (adminSelectedUnsubscribe) adminSelectedUnsubscribe();
+
+            adminSelectedUnsubscribe = onSnapshot(docRef, (docSnap) => {
+                adminSelectedAnswers = docSnap.exists() ? docSnap.data() : {};
+                studentResultDetail.innerHTML = '';
+                let notesFound = false;
+                
+                downloadAdminResultButton.dataset.id = studentId;
+                downloadAdminResultButton.dataset.name = studentName;
+                downloadAdminResultButton.classList.remove('hidden');
+
+                for (let i = 1; i <= 25; i++) {
+                    const day = i;
+                    const answer = adminSelectedAnswers[`day_${day}`];
+                    
+                    if (answer !== null && answer !== undefined && answer.trim() !== '') {
+                        notesFound = true;
+                        const questionIndex = day - 1;
+                        if (questionIndex < 0 || questionIndex >= questionsDB.length) continue; 
+                        
+                        const question = questionsDB[questionIndex];
+                        
+                        const noteItem = document.createElement('div');
+                        noteItem.className = "note-item bg-yellow-100 text-gray-900 p-4 rounded-md shadow-md mb-4";
+                        const h3 = document.createElement('h3');
+                        h3.className = "text-2xl font-bold mb-2 text-green-800";
+                        h3.textContent = `12월 ${day}일`;
+                        const strong = document.createElement('strong');
+                        strong.className = "text-xl text-gray-700";
+                        strong.textContent = `Q. ${question}`;
+                        const p = document.createElement('p');
+                        p.className = "text-xl mt-2 whitespace-pre-wrap";
+                        p.textContent = `A: ${answer}`;
+                        noteItem.appendChild(h3);
+                        noteItem.appendChild(strong);
+                        noteItem.appendChild(p);
+                        studentResultDetail.appendChild(noteItem);
+                    }
+                }
+                if (!notesFound) {
+                    studentResultDetail.innerHTML = '<p class="text-xl text-center p-8">아직 작성된 쪽지가 없습니다.</p>';
+                }
+            }, (err) => {
+                console.error("관리자용 학생 답변 로드 오류:", err);
+                studentResultDetail.innerHTML = '<p class="text-red-400">학생 답변 로드 중 오류 발생</p>';
+            });
+        }
+        
+        // 15. 관리자용 쪽지 이미지 다운로드
+        async function handleAdminDownloadNotes() {
+            const studentId = downloadAdminResultButton.dataset.id;
+            const studentName = downloadAdminResultButton.dataset.name;
+            if (!studentId || !studentName) return;
+
+            const exportContainer = document.getElementById('export-container');
+            if (!exportContainer) return;
+            
+            const button = downloadAdminResultButton;
+            const originalButtonText = button.innerHTML;
+            button.innerHTML = '<i class="fas fa-spinner fa-spin"></i> 저장 중...';
+            button.disabled = true;
+
+            exportContainer.innerHTML = ''; 
+            const h1 = document.createElement('h1');
+            h1.textContent = `${studentName}님의 2025년 12월 이야기`;
+            exportContainer.appendChild(h1);
+
+            // (★수정★) DB 경로: /{currentRoomId}/{studentId}
+            const docRef = doc(db, currentRoomId, studentId);
+            let answersToExport = {};
+            try {
+                const docSnap = await getDoc(docRef);
+                if (docSnap.exists()) {
+                    answersToExport = docSnap.data();
+                }
+            } catch (err) {
+                console.error("이미지 저장용 답변 로드 오류:", err);
+                alert("답변을 불러오는 데 실패했습니다.");
+                button.innerHTML = originalButtonText;
+                button.disabled = false;
+                return;
+            }
+
+            let notesFound = false;
+            for (let i = 1; i <= 25; i++) {
+                const day = i;
+                const answer = answersToExport[`day_${day}`];
+                
+                if (answer !== null && answer !== undefined && answer.trim() !== '') {
+                    notesFound = true;
+                    const questionIndex = day - 1;
+                    if (questionIndex < 0 || questionIndex >= questionsDB.length) continue; 
+                    const question = questionsDB[questionIndex];
+                    
+                    const noteItem = document.createElement('div');
+                    noteItem.className = "note-item"; 
+                    const h3 = document.createElement('h3');
+                    h3.textContent = `12월 ${day}일`;
+                    const strong = document.createElement('strong');
+                    strong.textContent = `Q. ${question}`;
+                    const p = document.createElement('p');
+                    p.textContent = `A: ${answer}`;
+                    noteItem.appendChild(h3);
+                    noteItem.appendChild(strong);
+                    noteItem.appendChild(p);
+                    exportContainer.appendChild(noteItem);
+                }
+            }
+            if (!notesFound) {
+                 const p = document.createElement('p');
+                 p.textContent = "아직 작성된 쪽지가 없습니다.";
+                 exportContainer.appendChild(p);
+            }
+
+            setTimeout(() => {
+                html2canvas(exportContainer, { scale: 2, useCORS: true }).then(canvas => {
+                    const link = document.createElement('a');
+                    link.href = canvas.toDataURL('image/png');
+                    link.download = `${studentId}_advent_notes_2025.png`;
+                    link.click();
+                    button.innerHTML = originalButtonText;
+                    button.disabled = false;
+                    exportContainer.innerHTML = '';
+                }).catch(err => {
+                    console.error("이미지 생성 오류:", err);
+                    alert("이미지 생성 중 오류가 발생했습니다.");
+                    button.innerHTML = originalButtonText; 
+                    button.disabled = false;
+                    exportContainer.innerHTML = '';
+                });
+            }, 500); 
+        }
+
+        // 16. 학생 답변 실시간 리스너
+        function attachUserAnswersListener() {
+            // (★수정★) DB 경로: /{currentRoomId}/{studentId}
+            const docRef = doc(db, currentRoomId, currentStudentId);
+            
+            if (userAnswersUnsubscribe) userAnswersUnsubscribe();
+
+            userAnswersUnsubscribe = onSnapshot(docRef, (docSnap) => {
+                userAnswers = docSnap.exists() ? docSnap.data() : {};
+                console.log("실시간 답변 업데이트:", userAnswers);
+
+                renderCalendar(); 
+                if (checkCompletion()) {
+                    showSnow();
+                }
+            }, (err) => {
+                console.error("학생 답변 실시간 로드 오류:", err);
+                alert("답변을 실시간으로 불러오는 데 실패했습니다. 새로고침이 필요할 수 있습니다.");
+            });
+        }
+
+        // 17. 25일 완성 여부 확인 (변경 없음)
+        function checkCompletion() {
+            for (let i = 1; i <= 25; i++) {
+                const answer = userAnswers[`day_${i}`];
+                if (!answer || answer.trim() === '') {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        // 18. 눈송이 생성 (변경 없음)
+        function createSnowflakes() {
+            if (snowCreated) return;
+            const snowAmount = 100;
+            snowContainer.innerHTML = '';
+            const styleSheet = document.createElement("style");
+            document.head.appendChild(styleSheet);
+            
+            for (let i = 0; i < snowAmount; i++) {
+                const snowflake = document.createElement('div');
+                const size = Math.random() * 5 + 2;
+                const duration = Math.random() * 5 + 10;
+                const delay = Math.random() * 10;
+                const startX = Math.random() * 100;
+                const wind = (Math.random() - 0.5) * 200;
+
+                snowflake.classList.add('snowflake');
+                snowflake.style.width = `${size}px`;
+                snowflake.style.height = `${size}px`;
+                snowflake.style.left = `${startX}vw`;
+                snowflake.style.animationDuration = `${duration}s`;
+                snowflake.style.animationDelay = `${delay}s`;
+                
+                const keyframeName = `fall-${i}`;
+                snowflake.style.animationName = keyframeName;
+                
+                styleSheet.sheet.insertRule(`
+                    @keyframes ${keyframeName} {
+                        0% { transform: translateY(-10px) translateX(0px); opacity: 0.8; }
+                        100% { transform: translateY(105vh) translateX(${wind}px); opacity: 0; }
+                    }
+                `, styleSheet.sheet.cssRules.length);
+
+                snowContainer.appendChild(snowflake);
+            }
+            snowCreated = true;
+        }
+
+        // 19. 눈 내리기 효과 표시 (변경 없음)
+        function showSnow() {
+            createSnowflakes();
+            snowContainer.classList.remove('hidden');
+        }
+
+        // 20. 축하 모달 열기 (변경 없음)
+        function showCongratsModal() {
+            congratsModal.classList.remove('hidden');
+            setTimeout(() => {
+                congratsModal.classList.remove('opacity-0');
+                congratsModal.querySelector('.modal-content').classList.remove('scale-95');
+            }, 10);
+        }
+
+        // 21. 축하 모달 닫기 (변경 없음)
+        function closeCongratsModal() {
+            congratsModal.classList.add('opacity-0');
+            congratsModal.querySelector('.modal-content').classList.add('scale-95');
+            setTimeout(() => {
+                congratsModal.classList.add('hidden');
+            }, 300);
+        }
+
+    </script>
+
+    <style>
+        /* (★신규★) 나머지 스타일 (기존과 동일) */
+        body, html {
+            font-family: 'Gaegu', cursive;
+            background-color: #052e16; /* 짙은 녹색 (배경) */
+            color: #fefce8; /* 따뜻한 흰색 (아이보리) */
+        }
+        #calendar-image-container {
+            background-image: url('https://i.imgur.com/gf0wfmi.jpeg'); 
+            background-size: contain;
+            background-repeat: no-repeat;
+            background-position: center; 
+            background-color: #044722;
+            aspect-ratio: 100 / 109; 
+        }
+        .day-hotspot {
+            z-index: 10;
+        }
+        .day-star {
+            clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
+        }
+        .day-hotspot.day-unlocked {
+            border: 2px dashed rgba(255, 255, 255, 0.6);
+        }
+        .day-star.day-unlocked {
+            border: none;
+        }
+        .day-hotspot.day-answered {
+            border: 2px solid rgba(253, 224, 71, 0.8);
+            box-shadow: 0 0 15px 5px rgba(253, 224, 71, 0.6),
+                        inset 0 0 5px 2px rgba(255, 255, 255, 0.7);
+        }
+        .day-star.day-answered {
+            border: none; 
+        }
+        .note-item {
+            border: 1px solid #facc15;
+            white-space: pre-wrap;
+        }
+        #export-container {
+            position: absolute; left: -9999px; top: 0; width: 800px;
+            padding: 40px; background-color: #fefce8; color: #1f2937;
+            font-family: 'Gaegu', cursive;
+        }
+        #export-container h1 {
+            font-size: 2.5rem; font-weight: 700; border-bottom: 2px solid #052e16;
+            padding-bottom: 10px; margin-bottom: 20px; color: #052e16;
+        }
+        #export-container .note-item {
+            background-color: #fef3c7; color: #1f2937; padding: 16px;
+            border-radius: 8px; margin-bottom: 16px; border: 1px solid #facc15;
+            page-break-inside: avoid;
+        }
+        #export-container .note-item h3 {
+            font-size: 1.875rem; font-weight: 700; color: #065f46; margin-bottom: 8px;
+        }
+        #export-container .note-item strong {
+            font-size: 1.5rem; color: #374151;
+        }
+        #export-container .note-item p {
+            font-size: 1.5rem; margin-top: 8px; white-space: pre-wrap;
+        }
+        .snowflake {
+            position: absolute; top: -10px; background: white;
+            border-radius: 50%; opacity: 0.8; pointer-events: none;
+            animation: fall linear infinite;
+        }
+        
+        #loading-overlay {
+            z-index: 100;
+        }
+    </style>
+</head>
+<body id="main-body" class="bg-green-900">
+
+    <!-- (★신규★) 전체 로딩 오버레이 -->
+    <div id="loading-overlay" class="fixed inset-0 bg-black bg-opacity-75 flex flex-col items-center justify-center transition-opacity duration-300 z-50" style="z-index: 100;">
+        <svg class="animate-spin h-10 w-10 text-white mb-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8
+ 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+        </svg>
+        <p class="text-white text-2xl font-bold">연결 중...</p>
+    </div>
+
+    <!-- 0. 학급 ID 입력 페이지 (room-id-page) -->
+    <div id="room-id-page" class="hidden min-h-screen flex flex-col items-center justify-center p-4 relative text-white">
+        <div class="text-center p-8 bg-green-900 bg-opacity-75 rounded-lg shadow-xl w-full max-w-md">
+            <h1 class="text-5xl font-bold mb-4">환영합니다!</h1>
+            <h2 class="text-3xl font-bold mb-8 text-yellow-300">12월의 이야기 캘린더</h2>
+            <p class="text-xl mb-6">데이터를 안전하게 보관하고 공유하기 위해,<br>선생님이 알려주신 **'학급 고유 ID'**를 입력해주세요.</p>
+            <p class="text-lg mb-6 text-gray-400">(예: `dream-class-2025`, `우리반최고`)</p>
+        
+            <div class="space-y-4 max-w-sm mx-auto">
+                <input id="room-id-input" type="text" placeholder="학급 고유 ID 입력..." class="w-full px-4 py-3 rounded-lg text-gray-900 text-2xl">
+                <button id="room-id-submit" class="w-full bg-yellow-400 hover:bg-yellow-300 text-green-900 text-3xl font-bold py-3 rounded-lg transition-colors flex items-center justify-center gap-3">
+                    <svg id="room-id-loading" class="animate-spin h-6 w-6 text-green-900 hidden" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                    <i class="fas fa-rocket"></i> 입장하기
+                </button>
+                <p id="room-id-error" class="text-red-400 text-lg h-6"></p>
+            </div>
+            <p class="text-sm text-gray-500 mt-4">
+                (ID는 한 번만 입력하면 브라우저에 저장됩니다.<br>ID를 변경하려면 브라우저 캐시를 삭제해야 합니다.)
+            </p>
+        </div>
+    </div>
+
+
+    <!-- (★신규★) 눈 내리기 효과 컨테이너 -->
+    <div id="snow-container" class="fixed inset-0 w-full h-full overflow-hidden pointer-events-none hidden" style="z-index: 40;">
+        <!-- 눈송이가 여기에 동적으로 생성됩니다 -->
+    </div>
+
+    <div id="app" class="w-full max-w-4xl mx-auto">
+
+        <!-- ========================== --><!-- 1. 로그인 페이지 (login-page) --><!-- ========================== -->
+        <div id="login-page" class="hidden min-h-screen flex flex-col items-center justify-center p-4 relative">
+            <div class="text-center p-8 bg-green-900 bg-opacity-75 rounded-lg shadow-xl w-full">
+                <h1 class="text-5xl font-bold mb-4">2025년을 돌아보는</h1>
+                <h2 class="text-6xl font-bold mb-8 text-yellow-300">12월의 이야기</h2>
+                <p class="text-xl mb-6">이름과 비밀번호(선생님이 알려준 번호)를 입력하고,<br>나만의 비밀 캘린더를 열어보세요.</p>
+            
+                <div class="space-y-4 max-w-sm mx-auto">
+                    <input id="name-input" type="text" placeholder="이름 (예: 김철수)" class="w-full px-4 py-3 rounded-lg text-gray-900 text-2xl">
+                    <input id="pass-input" type="password" placeholder="비밀번호 (예: 1234)" class="w-full px-4 py-3 rounded-lg text-gray-900 text-2xl">
+                    <button id="login-button" class="w-full bg-yellow-400 hover:bg-yellow-300 text-green-900 text-3xl font-bold py-3 rounded-lg transition-colors">
+                        <i class="fas fa-gift"></i> 캘린더 열기
+                    </button>
+                    <p id="login-error" class="text-red-400 text-lg h-6"></p>
+                </div>
+            </div>
+
+            <button id="admin-settings-button" class="absolute bottom-4 right-4 text-gray-400 hover:text-white transition-colors">
+                <i class="fas fa-cog"></i> 관리자 설정
+            </button>
+        </div>
+
+        <!-- ================================ --><!-- 2. 메인 캘린더 페이지 (main-page) --><!-- ================================ --><div id="main-page" class="hidden p-4">
+            <div class="flex justify-between items-center mb-6 flex-wrap">
+                <h2 id="student-name-header" class="text-3xl sm:text-4xl font-bold">OOO님의 2025년 캘린더</h2>
+                <div class="mt-4 sm:mt-0">
+                    <button id="go-to-notes" class="bg-yellow-400 hover:bg-yellow-300 text-green-900 text-lg font-bold py-2 px-4 rounded-lg mr-2">
+                        <i class="fas fa-book-open"></i> 내 쪽지 모아보기
+                    </button>
+                    <button id="logout-button" class="bg-red-600 hover:bg-red-500 text-white text-lg font-bold py-2 px-4 rounded-lg">
+                        <i class="fas fa-sign-out-alt"></i>
+                    </button>
+                </div>
+            </div>
+            
+            <div id="calendar-image-container" class="relative w-full max-w-2xl mx-auto">
+                <!-- 핫스팟(전구)이 여기에 동적으로 생성됩니다 --></div>
+
+            <p class="text-center text-sm mt-4 text-gray-400">
+                (★신규★) 이 캘린더의 모든 기록은 클라우드에 실시간 저장됩니다.
+            </p>
+        </div>
+
+        <!-- ============================== --><!-- 3. 쪽지 모아보기 (notes-page) --><!-- ============================== --><div id="notes-page" class="hidden p-4">
+            <div class="flex justify-between items-center mb-6 flex-wrap gap-4">
+                <h2 id="notes-header" class="text-3xl sm:text-4xl font-bold">OOO님의 2025년 쪽지함</h2>
+                <div class="flex gap-2">
+                    <button id="go-to-main" class="bg-yellow-400 hover:bg-yellow-300 text-green-900 text-lg font-bold py-2 px-4 rounded-lg">
+                        <i class="fas fa-calendar-alt"></i> 캘린더로 돌아가기
+                    </button>
+                    <button id="download-notes-button" class="bg-blue-600 hover:bg-blue-500 text-white text-lg font-bold py-2 px-4 rounded-lg">
+                        <i class="fas fa-camera"></i> 쪽지 사진 저장
+                    </button>
+                </div>
+            </div>
+            
+            <div id="notes-container" class="space-y-4 max-h-[70vh] overflow-y-auto bg-green-950 bg-opacity-50 p-4 rounded-lg">
+                <!-- 쪽지가 여기에 동적으로 생성됩니다 --></div>
+        </div>
+
+    </div>
+
+    <!-- ======================== --><!-- 4. 질문 & 답변 팝업 (Modal) --><!-- ======================== --><div id="modal" class="modal-overlay hidden opacity-0 fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center transition-opacity duration-300 z-50">
+        <div class="modal-content transform scale-95 transition-transform duration-300 bg-white text-gray-900 p-6 rounded-lg shadow-xl max-w-md w-full">
+            <div class="flex justify-between items-center mb-4">
+                <h3 id="modal-title" class="text-3xl font-bold">12월 X일의 질문</h3>
+                <button id="modal-close" class="text-3xl text-gray-500 hover:text-gray-800">&times;</button>
+            </div>
+            <p id="modal-question" class="text-2xl mb-4">Q. [질문이 여기에 표시됩니다]</p>
+            <textarea id="modal-textarea" rows="6" class="w-full p-3 border border-gray-300 rounded-lg text-xl text-gray-900" placeholder="여기에 답변을 입력하세요..."></textarea>
+            <button id="modal-save" class="w-full mt-4 bg-green-700 hover:bg-green-600 text-white text-2xl font-bold py-3 rounded-lg transition-colors">
+                <i class="fas fa-save"></i> 쪽지 저장하기
+            </button>
+        </div>
+    </div>
+
+    <!-- 5. 관리자 설정 팝업 (Admin Modal) -->
+    <div id="admin-modal" class="modal-overlay hidden opacity-0 fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center transition-opacity duration-300 z-50">
+        <div class="modal-content transform scale-95 transition-transform duration-300 bg-white text-gray-900 p-6 rounded-lg shadow-xl max-w-md w-full">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-3xl font-bold">관리자 설정</h3>
+                <button id="admin-modal-close" class="text-3xl text-gray-500 hover:text-gray-800">&times;</button>
+            </div>
+            <p class="text-2xl font-bold mb-3">학생 명단 관리</p>
+            <p class="text-xl mb-4">엑셀(.xlsx) 또는 .csv 파일을 업로드하여 학생 명단을 갱신합니다.<br>파일은 'name', 'pass' 2개의 컬럼을 포함해야 합니다. ('id'는 자동 생성됩니다)</p>
+            <a id="download-example-excel" href="#" class="text-lg text-blue-600 hover:underline mb-4 block">
+                <i class="fas fa-file-excel"></i> 엑셀 예시 파일 다운로드
+            </a>
+            <input type="file" id="excel-file-input" class="w-full text-lg p-2 border border-gray-300 rounded-lg" accept=".xlsx, .csv">
+            <button id="upload-excel-button" class="w-full mt-4 bg-green-700 hover:bg-green-600 text-white text-2xl font-bold py-3 rounded-lg transition-colors">
+                <i class="fas fa-upload"></i> 명단 갱신하기
+            </button>
+            <p id="admin-message" class="text-lg h-6 mt-2 text-center"></p>
+            <hr class="my-6 border-gray-300">
+            <p class="text-2xl font-bold mb-3">학생 결과 확인</p>
+            <button id="view-results-button" class="w-full bg-blue-600 hover:bg-blue-500 text-white text-2xl font-bold py-3 rounded-lg transition-colors">
+                <i class="fas fa-chart-bar"></i> 학생 결과 보기
+            </button>
+        </div>
+    </div>
+
+    <!-- 6. 관리자 결과 보기 페이지 (results-page) -->
+    <div id="results-page" class="hidden min-h-screen p-4">
+        <div class="flex justify-between items-center mb-6 flex-wrap gap-4">
+            <h2 class="text-3xl sm:text-4xl font-bold">관리자: 학생별 결과 보기</h2>
+            <button id="back-to-login-button" class="bg-gray-500 hover:bg-gray-400 text-white text-lg font-bold py-2 px-4 rounded-lg">
+                <i class="fas fa-arrow-left"></i> 로그인 화면으로
+            </button>
+        </div>
+        <div class="flex flex-col md:flex-row gap-4">
+            <div class="md:w-1/3">
+                <h3 class="text-2xl font-bold mb-3">등록된 학생</h3>
+                <div id="student-list-container" class="space-y-2 max-h-[70vh] overflow-y-auto bg-green-950 bg-opacity-50 p-4 rounded-lg">
+                    <!-- 학생 이름 버튼이 여기에 동적으로 생성됩니다 -->
+                </div>
+            </div>
+            <div class="md:w-2/3">
+                <div class="flex justify-between items-center mb-3 flex-wrap gap-2">
+                    <h3 id="result-detail-name" class="text-2xl font-bold">학생을 선택하세요</h3>
+                    <button id="download-admin-result-button" class="hidden bg-blue-600 hover:bg-blue-500 text-white text-lg font-bold py-2 px-4 rounded-lg">
+                        <i class="fas fa-camera"></i> 이 학생 쪽지 저장
+                    </button>
+                </div>
+                <div id="student-result-detail" class="space-y-4 max-h-[70vh] overflow-y-auto bg-green-950 bg-opacity-50 p-4 rounded-lg">
+                    <!-- 선택된 학생의 쪽지가 여기에 동적으로 생성됩니다 -->
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- 7. 관리자 비밀번호 팝업 (Admin Password Modal) -->
+    <div id="admin-password-modal" class="modal-overlay hidden opacity-0 fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center transition-opacity duration-300 z-50">
+        <div class="modal-content transform scale-95 transition-transform duration-300 bg-white text-gray-900 p-6 rounded-lg shadow-xl max-w-md w-full">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-3xl font-bold">관리자 접근</h3>
+                <button id="admin-password-close" class="text-3xl text-gray-500 hover:text-gray-800">&times;</button>
+            </div>
+            <p class="text-xl mb-4">관리자 비밀번호를 입력하세요.</p>
+            <input id="admin-password-input" type="password" class="w-full px-4 py-3 rounded-lg text-gray-900 text-2xl border border-gray-300">
+            <p id="admin-password-error" class="text-red-500 text-lg h-6 mt-2"></p>
+            <button id="admin-password-submit" class="w-full mt-4 bg-green-700 hover:bg-green-600 text-white text-2xl font-bold py-3 rounded-lg transition-colors">
+                <i class="fas fa-key"></i> 확인
+            </button>
+        </div>
+    </div>
+
+    <!-- 8. 25일 완성 축하 모달 (Congrats Modal) -->
+    <div id="congrats-modal" class="modal-overlay hidden opacity-0 fixed inset-0 bg-black bg-opacity-75 flex items-center justify-center transition-opacity duration-300 z-50">
+        <div class="modal-content transform scale-95 transition-transform duration-300 bg-gradient-to-br from-red-600 to-red-800 text-white p-8 rounded-lg shadow-xl max-w-md w-full text-center">
+            <h2 class="text-7xl font-bold mb-4" style="font-family: 'Gaegu', cursive; text-shadow: 2px 2px #000;">Merry Christmas!</h2>
+            <!-- (★고정★) 사용자님이 고정하신 문구입니다. -->
+            <p class="text-3xl mb-6">25일간의 모든 이야기를 완성했어요!<br>2025년, 즐거웠나요? 🎄</p>
+            <button id="congrats-modal-close" class="w-full mt-4 bg-white hover:bg-gray-200 text-red-700 text-2xl font-bold py-3 rounded-lg transition-colors">
+                <i class="fas fa-times"></i> 닫기
+            </button>
+        </div>
+    </div>
+    
+    <!-- 이미지 내보내기(다운로드)용 숨겨진 컨테이너 -->
+    <div id="export-container"></div>
+
+    <!-- (★신규★) <script> 태그는 이제 <head>의 type="module" 스크립트로 모두 이동했습니다. -->
+
+</body>
+</html>
